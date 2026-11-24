@@ -72,7 +72,6 @@
 
 const handleSubmit = async () => {
         const data = {
-        // AQ-10 scoring: 1 point when the answer matches the item's agreeScore
         ...Object.fromEntries(questions.map(q => [
             q.id, (formData[q.id] === 'agree') === (q.agreeScore === 1) ? 1 : 0
         ])),

@@ -1,8 +1,3 @@
-"""Shared feature definitions and inference helpers for the ASD detection model.
-
-Used by the training script (train.py), the Flask API (app.py) and the
-Streamlit app, so preprocessing at prediction time always matches training.
-"""
 import os
 import pickle
 
@@ -12,7 +7,6 @@ AQ_ITEMS = [f"A{i}" for i in range(1, 11)]
 # Column order the model was trained on. "Jauundice" keeps the dataset's spelling.
 FEATURES = AQ_ITEMS + ["Age", "Sex", "Jauundice", "Family_ASD"]
 
-# Binary categorical encodings (identical to sklearn LabelEncoder's alphabetical order).
 ENCODINGS = {
     "Sex": {"f": 0, "m": 1},
     "Jauundice": {"no": 0, "yes": 1},
@@ -28,7 +22,7 @@ DEFAULT_MODEL_PATH =os.path.join(os.path.dirname(os.path.abspath(__file__)), "as
 
 
 class InputError(ValueError):
-    """Raised when a prediction request is missing fields or has invalid values."""
+    pass
 
 
 def load_model(path=DEFAULT_MODEL_PATH):
@@ -43,10 +37,6 @@ def load_model(path=DEFAULT_MODEL_PATH):
 
 
 def prepare_input(payload):
-    """Validate a raw request dict and return a one-row DataFrame in training order.
-
-    Accepts "Jaundice" (API spelling) or "Jauundice" (dataset spelling).
-    """
     payload = dict(payload)
     if "Jauundice" not in payload and "Jaundice" in payload:
         payload["Jauundice"] = payload["Jaundice"]
@@ -83,7 +73,6 @@ def prepare_input(payload):
 
 
 def get_supabase():
-    """Return a Supabase client if SUPABASE_URL and SUPABASE_KEY are set, else None."""
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
     if not (url and key):
         return None
@@ -92,13 +81,11 @@ def get_supabase():
     try:
         return create_client(url, key)
     except Exception as e:
-        # Bad credentials should disable saving, not take the app down.
         print(f"Supabase disabled: {e}")
         return None
 
 
 def save_prediction(client, payload, label):
-    """Insert one screening record into the Supabase "predictions" table."""
     record = {item: int(payload[item]) for item in AQ_ITEMS}
     record.update({
         "Age": int(float(payload["Age"])),
@@ -112,8 +99,7 @@ def save_prediction(client, payload, label):
 
 
 def predict(bundle, payload):
-    """Return (label, probability_of_asd) for one screening record."""
-    X = prepare_input(payload)
+    X =prepare_input(payload)
     proba = float(bundle["model"].predict_proba(X)[0, 1])
     label = int(proba >= 0.5)
     return label, proba

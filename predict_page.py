@@ -29,7 +29,6 @@ def get_model():
 
 @st.cache_resource
 def get_db():
-    # Enabled when SUPABASE_URL and SUPABASE_KEY are set (Space secrets on Hugging Face).
     return get_supabase()
 
 
@@ -59,7 +58,6 @@ def show_predict_page():
             try:
                 save_prediction(db, payload, label)
             except Exception as e:
-                # A database outage should not block the screening result.
                 save_error = e
                 print(f"Failed to store prediction in Supabase: {e}")
         elif consent and os.environ.get("SUPABASE_URL"):
