@@ -1,16 +1,3 @@
-"""Train, evaluate and export the stacked ASD detection model.
-
-Pipeline (matches the system architecture in the project report):
-  1. Preprocess Autism_Dataset_Combined.csv (type conversion, categorical
-     encoding, duplicate removal, Age outlier removal).
-  2. Stratified 80/20 train/test split.
-  3. First stack: tune k-NN, SVM and Decision Tree with GridSearchCV.
-  4. New training set: 5-fold out-of-fold class probabilities of the base models.
-  5. Second stack: tune an XGBoost meta-model on those probabilities.
-  6. Evaluate on the held-out test set, save figures, metrics and the model.
-
-Usage:  python train.py
-"""
 import json
 import os
 import pickle
@@ -73,15 +60,13 @@ def preprocess(df):
     n0 = len(df)
     df = df.drop_duplicates()
     n_dup = n0 - len(df)
-    # Z-score outlier removal on Age (the only continuous feature).
-    z = (df["Age"] - df["Age"].mean()) / df["Age"].std()
+    z =(df["Age"] - df["Age"].mean()) / df["Age"].std()
     df = df[z.abs() < 3]
     print(f"Rows: {n0} raw, {n_dup} duplicates removed, {n0 - n_dup - len(df)} Age outliers removed, {len(df)} kept")
     return df.reset_index(drop=True)
 
 
 def scaled(estimator):
-    """Scale Age only (the AQ items and binary flags are already 0/1)."""
     pre = ColumnTransformer([("age", StandardScaler(), ["Age"])], remainder="passthrough")
     return Pipeline([("scale", pre), ("clf", estimator)])
 
@@ -108,7 +93,6 @@ def main():
     df = preprocess(pd.read_csv(DATA_PATH))
     df.to_csv(CLEANED_PATH, index=False)
 
-    # Bivariate analysis
     plt.figure(figsize=(11, 9))
     sns.heatmap(df.corr(), annot=True, fmt=".2f", cmap="coolwarm", square=True, annot_kws={"size": 7})
     plt.title("Correlation matrix of ASD features")
@@ -125,8 +109,7 @@ def main():
     plt.title("Feature importance (Random Forest, training set)")
     save_fig("feature_importance.png")
 
-    # First stack: tune base learners
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+    cv =StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
     searches = {
         "SVM": GridSearchCV(
             scaled(SVC(probability=True, random_state=SEED)),
@@ -150,7 +133,6 @@ def main():
         for name, est in base.items()
     })
 
-    # Second stack: tune the XGBoost meta-model on the stacked features
     xgb_search = GridSearchCV(
         XGBClassifier(random_state=SEED, eval_metric="logloss"),
         {"n_estimators": [100, 200], "learning_rate": [0.01, 0.1], "max_depth": [3, 5],
@@ -165,8 +147,7 @@ def main():
         cv=cv, stack_method="predict_proba", n_jobs=-1)
     stack.fit(X_train, y_train)
 
-    # Evaluation on the held-out test set
-    models = {**base, "XGBoost Stacking": stack}
+    models ={**base, "XGBoost Stacking": stack}
     results, probas = {}, {}
     for name, model in models.items():
         pred = model.predict(X_test)

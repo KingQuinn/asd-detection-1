@@ -6,7 +6,6 @@ from flask_cors import CORS
 
 from asd_core import InputError, get_supabase, load_model, predict, save_prediction
 
-# The React frontend. On Vercel, files in public/ are also served directly.
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 
 app = Flask(__name__)
@@ -42,7 +41,6 @@ def predict_route():
 
     result = "ASD Positive" if label == 1 else "ASD Negative"
 
-    # Store only when the user ticked the consent box.
     saved = False
     if supabase is not None and data.get("consent") is True:
         try:
