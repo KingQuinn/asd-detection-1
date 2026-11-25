@@ -127,11 +127,6 @@ All steps live in [`train.py`](train.py).
    `StackingClassifier`. It is saved to `asd-backend/asd_detection2.pkl` with
    the feature order, encodings, metrics and library versions.
 
-Formally, for base learners *h₁ (SVM), h₂ (k-NN), h₃ (DT)* and meta-learner *g*:
-
-```
-ŷ(x) = g( h₁(x), h₂(x), h₃(x) ),   hᵢ(x) = P̂ᵢ(ASD | x)
-```
 
 ## Evaluation
 
