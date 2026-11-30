@@ -37,7 +37,7 @@ from xgboost import XGBClassifier
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.join(ROOT, "asd-backend")
 sys.path.insert(0, BACKEND)
-from asd_core import ENCODINGS, FEATURES  # noqa: E402
+from asd_core import ENCODINGS, FEATURES  
 
 DATA_PATH = os.path.join(ROOT, "Autism_Dataset_Combined.csv")
 CLEANED_PATH = os.path.join(ROOT, "cleaned_dataset.csv")
