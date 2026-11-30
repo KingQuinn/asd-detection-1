@@ -126,8 +126,7 @@ def main():
         base[name] = search.best_estimator_
         print(f"{name}: best {search.best_params_} (CV acc {search.best_score_:.4f})")
 
-    # New training set: out-of-fold probabilities, so the meta-model never sees
-    # predictions a base model made on its own training rows.
+    # New training set with out-of-fold probabilities, so the meta-model never sees base model predictions.
     oof = pd.DataFrame({
         name: cross_val_predict(est, X_train, y_train, cv=cv, method="predict_proba")[:, 1]
         for name, est in base.items()
