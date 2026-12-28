@@ -1,10 +1,5 @@
 # Training, analysis and the Streamlit app (also used by Streamlit Community
-# Cloud). The Flask API's own list is asd-backend/requirements.txt; keep the
-# shared pins identical, since the model must load with the versions it was
-# trained with.
-flask==3.0.3
-flask-cors==5.0.1
-gunicorn==23.0.0
+# Cloud). The model must load with the versions it was trained with.
 numpy==1.26.4
 pandas==2.2.2
 scikit-learn==1.5.1

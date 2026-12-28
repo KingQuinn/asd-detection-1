@@ -3,23 +3,22 @@
 A screening tool that estimates the likelihood of Autism Spectrum Disorder (ASD)
 traits from the AQ-10 behavioural questionnaire and a few demographic fields.
 It uses a two-level stacking ensemble: **SVM, k-NN and a Decision Tree** as base
-learners, with an **XGBoost** meta-model on top. The project includes a Flask
-REST API, a React web frontend and a Streamlit app.
+learners, with an **XGBoost** meta-model. The project includes a
+Streamlit web app.
 
-**Live apps:**
-- Streamlit: https://asd-detection-1-vd6fj3buv9eabjedhengnd.streamlit.app/
-- React + Flask: *Vercel URL to be added once redeployed*
+**Live app:** https://asd-detection-1-vd6fj3buv9eabjedhengnd.streamlit.app/
 
 Screening results are stored only when the user ticks the consent box
 ("stored anonymously … used for research"). Without consent, nothing is saved.
 
-> **Disclaimer:** This is an academic project and a screening aid only. It is
-> not a medical diagnosis. Anyone concerned about ASD should consult a qualified
-> clinician.
+> **Disclaimer:** This is an academic project and a screening aid only. Its
+> results are based on the AQ-10 questionnaire and are **not a clinical
+> diagnosis**. The app covers ages 5 to 80, and refers anyone with a positive
+> result to a qualified professional.
 
-This is the implementation for the final-year project *"Design and
+This is the implementation for my final-year project *"Design and
 Implementation of an Autism Spectrum Disorder (ASD) Detection System Using
-Ensemble Learning"* (Yunusa Khadijah).
+Ensemble Learning"*.
 
 ---
 
@@ -32,29 +31,39 @@ Ensemble Learning"* (Yunusa Khadijah).
 5. [Evaluation](#evaluation)
 6. [Project structure](#project-structure)
 7. [Getting started](#getting-started)
-8. [API reference](#api-reference)
-9. [Deployment](#deployment)
-10. [Bug fixes in this revision](#bug-fixes-in-this-revision)
-11. [Limitations and future work](#limitations-and-future-work)
+8. [Deployment](#deployment)
+9. [Bug fixes in this revision](#bug-fixes-in-this-revision)
+10. [Limitations and future work](#limitations-and-future-work)
 
 ---
 
 ## Results at a glance
 
-Scores on the held-out test set (1,043 records, stratified 20% split, `random_state=42`):
+These are average scores over 15 stratified train/test splits (5-fold
+cross-validation repeated 3 times), with a cut-off of **0.2** for every model:
 
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| SVM (RBF, C=10) | 0.986 | 0.984 | 0.968 | 0.976 | 0.998 |
-| k-NN (k=9) | 0.928 | 0.842 | 0.932 | 0.884 | 0.983 |
-| Decision Tree (depth 10) | 0.954 | 0.899 | 0.951 | 0.924 | 0.968 |
-| **XGBoost stacking ensemble** | **0.989** | **0.981** | **0.984** | **0.982** | **0.999** |
+| Model | Recall | PR-AUC | Specificity | Precision | F2 | Accuracy |
+|---|---|---|---|---|---|---|
+| SVM | 0.984 | 0.993 | 0.945 | 0.923 | 0.971 | 0.960 |
+| k-NN | **0.996** | 0.978 | 0.726 | 0.711 | 0.922 | 0.835 |
+| Decision Tree | 0.961 | 0.944 | 0.827 | 0.790 | 0.921 | 0.881 |
+| **XGBoost stacking ensemble** | 0.983 | **0.994** | **0.953** | **0.935** | **0.973** | **0.965** |
 
-Confusion matrix for the stacked model: 729 true negatives, 6 false positives,
-5 false negatives and 303 true positives.
+**Recall and PR-AUC are the main metrics as missed cases are considered more costly than false alarms for this use-case.** The others support them (see
+[Evaluation](#evaluation)). In one full pass over the 5,228 records, the ensemble
+misses about 36 of the 2,107 ASD cases and raises about 145 false alarms.
 
-Run `python train.py` to reproduce these numbers. It writes them to
-[`reports/metrics.json`](reports/metrics.json).
+**Conclusion.** The stacking ensemble performed best overall. It has the
+highest PR-AUC, specificity, precision, F2 and accuracy. k-NN has higher recall,
+but it raises about 854 false alarms against the ensemble's 145. The lead over the
+SVM, the best single model, is small but fairly consistent with the ensemble having the
+higher PR-AUC in 12 of the 15 splits and the higher precision in 14, although heir recall
+is about the same.
+
+The high performance of the model i fear doesn't speak much on its reliability or the models stability in real application
+
+Run `python train.py` and then `python evaluate.py` to reproduce these numbers.
+They are written to [`reports/evaluation.json`](reports/evaluation.json).
 
 ![Model comparison](reports/figures/model_performance_comparison.png)
 
@@ -63,7 +72,6 @@ Run `python train.py` to reproduce these numbers. It writes them to
 ![System architecture](reports/figures/architecture.png)
 
 ```
- Browser (React page)         ──POST /predict──►  Flask API (asd-backend/app.py)
  Streamlit app (app.py)       ──in-process────►  asd_core.predict()
                                                      │
                                                      ▼
@@ -92,43 +100,106 @@ screening dataset.
 | `Family_ASD` | Family member with ASD (`yes` / `no`) |
 | `Class` | Target: `YES` (ASD traits) / `NO` |
 
-After cleaning, 5,211 records remain. 29.5% of them are ASD-positive.
+
+**Class balance.** After cleaning there are about 1.5 non-ASD records for every
+ASD record:
+
+| | ASD | Non-ASD | Total |
+|---|---|---|---|
+| Raw data | 1,804 (29.7%) | 4,271 (70.3%) | 6,075 |
+| After removing duplicates | 2,107 (40.3%) | 3,121 (59.7%) | 5,228 |
+| Training set | 1,685 (40.3%) | 2,497 (59.7%) | 4,182 |
+| Test set | 422 (40.3%) | 624 (59.7%) | 1,046 |
+
+The split and cross-validation folds are stratified, so each keeps the same balance. Because of the imbalance, the model could score well on accuracy while
+missing every ASD case, so accuracy is not really a reliable metric in this case.
 
 ## Methodology
 
-All steps live in [`train.py`](train.py).
 
 1. **Data preprocessing**
    - *Type conversion and categorical processing:* text values are lower-cased
      and stripped. `Sex`, `Jauundice`, `Family_ASD` and `Class` are mapped to 0/1.
-   - *Duplicate handling:* 847 exact duplicate rows are removed. This happens
-     **before** the split, so no record can appear in both the training and test sets.
-   - *Outlier handling:* rows with an Age z-score of 3 or more (Age above about 66)
-     are removed. That drops 17 rows.
+   - *Toddler labels:* the labels of the 1,054 records aged 1–3 are recalculated,
+     which changes 728 of them to ASD (see [Dataset](#dataset)).
+   - *Duplicate handling:* 847 exact duplicate rows are then removed, **before**
+     the split.
+   - *Outlier handling:* the Age outliers are kept. They are 17 real people aged
+     67 to 80, and removing them would leave the model with nothing to learn from
+     at those ages.
 2. **Bivariate analysis:** a correlation matrix and Random Forest feature
    importances (see `reports/figures/`).
 3. **Train/test split:** 80/20, stratified on `Class`.
-4. **First stack (base learners):** each model is tuned with 5-fold stratified
-   `GridSearchCV`.
-   - SVM: `C ∈ {0.1, 1, 10}`, `kernel ∈ {linear, rbf}`
-   - k-NN: `k ∈ {3, 5, 7, 9}`
-   - Decision Tree: `max_depth ∈ {3, 5, 10}`, `min_samples_split ∈ {2, 5, 10}`
+4. **Features:** all ten AQ answers, plus age, sex, jaundice and family history.
+5. **First stack (base learners):** each model is tuned with 5-fold stratified
+   `GridSearchCV`, scored by PR-AUC (average precision).
+   - SVM: RBF kernel with `C ∈ {1, 10, 100}`, or linear kernel with `C = 1`
+   - k-NN: `k ∈ {3, 5, 7, 9, 15, 25}`
+   - Decision Tree: `max_depth ∈ {3, 5, 10}`, `min_samples_split ∈ {2, 10, 30}`
    - *Feature scaling:* `Age` is standardised **inside** the SVM and k-NN
      pipelines. The tree needs no scaling. Because scaling lives inside each
      pipeline, every model gets the same input at prediction time as it did in
      training.
-5. **New training set:** 5-fold *out-of-fold* `predict_proba` outputs of the
+6. **New training set:** 5-fold *out-of-fold* `predict_proba` outputs of the
    three base learners. The meta-model therefore never learns from a prediction
    that a base model made on its own training rows, which avoids leakage.
-6. **Second stack (meta-model):** XGBoost is tuned on those stacked
+7. **Second stack (meta-model):** XGBoost is tuned on those stacked
    probabilities (`n_estimators`, `learning_rate`, `max_depth`, `gamma`,
-   `subsample`). Best: 200 trees, learning rate 0.01, depth 3, subsample 0.7.
-7. **Final model:** everything is packaged as a single scikit-learn
-   `StackingClassifier`. It is saved to `asd-backend/asd_detection2.pkl` with
-   the feature order, encodings, metrics and library versions.
+   `subsample`), also scored by PR-AUC. Best: 100 trees, learning rate 0.1,
+   depth 3, gamma 0, subsample 0.7.
+8. **Cut-off:** a probability of 0.2 or more is flagged as ASD traits. See
+   [Choice of cut-off](#choice-of-cut-off).
+9. **Repeated evaluation:** `evaluate.py` compares the four models over 15
+   train/test splits, so the results do not depend on one split. The base models
+   are re-tuned in every split, using that split's training data only. The
+   meta-model keeps the settings from step 7.
 
 
 ## Evaluation
+
+### Choice of metrics
+
+| Metric | What it answers |
+|---|---|---|
+| Recall (sensitivity) | Of the people labelled ASD, how many are flagged? |
+| PR-AUC | How well does the model separate the ASD class across all cut-offs? |
+| Specificity | Of the people labelled non-ASD, how many are correctly not flagged? |
+| Precision | Of the people flagged, how many are labelled ASD? |
+| F2 | Recall and precision combined, with more weight on recall |
+
+Although the ensemble reaches 96.5% accuracy, that
+figure does not show how flexible the model is or what kind of mistakes it makes.
+In a medical setting like this one, I consider a missed case more serious than
+a false alarm, because it can delay assessment and support. This led to a
+fuller evaluation built around recall and PR-AUC since recall shows how many cases are
+missed and PR-AUC, which is calculated as average precision, shows how well the model
+balances finding cases against raising false alarms at every cut-off, and it
+suits the imbalanced data. I consider a missed case as the more serious error, but a wrong positive result also does harm. Finding a threshold that balances that was paramount.
+
+I used **0.2**. Compared with 0.5 it misses 31 fewer cases for 59 more false
+alarms. Going down to 0.1 would've cost another 48 false alarms to find 8 more cases.
+This judgement was about the two kinds of error, and not neccesarily a clinically validated
+cut-off.
+
+### Why are the scores so high?
+
+The labels are calculated from the same answers the models are given, a score of
+7 or more for ages 4 and up, and above 3 for toddlers. The models mostly have to
+learn to add up the answers and to use the right rule for the person's age. 
+
+High scores are therefore a property of the data, not evidence of diagnostic
+accuracy. [Published
+work](https://www.researchgate.net/publication/419034191_The_Sum_Is_the_Diagnosis_Deterministic_Target_Construction_in_the_Thabtah_AQ-10_Autism_Screening_Datasets_and_Its_Consequences_for_Machine-Learning_Interpretability)
+found the same rule in the UCI AQ-10 datasets, and [a 2026
+study](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2026.1955714/full)
+also warns against reading such scores as diagnostic accuracy.
+
+
+### Figures
+
+The ROC curves, precision–recall curves and confusion matrices come from the
+single held-out test set (1,046 records) in `train.py`, so their numbers
+differ slightly from the averages above.
 
 | Figure | File |
 |---|---|
@@ -140,39 +211,29 @@ All steps live in [`train.py`](train.py).
 
 ![ROC curves](reports/figures/roc_curves.png)
 
-**How to read these numbers.** In the UCI AQ-10 datasets, the `Class` label
-was produced by a scoring rule on the ten AQ items (for adults, a score above
-6). A plain rule (`AQ score ≥ 7`) gets **94.3%** accuracy on the same test set
-with no learning at all. The ensemble improves on that, mainly by learning the
-different cut-offs in the child and toddler sub-datasets. Still, the very high
-accuracies above say more about how consistent the label is with the AQ items
-than about clinical diagnostic accuracy. See
-[Limitations](#limitations-and-future-work).
+![Precision-recall curves](reports/figures/precision_recall_curves.png)
+
 
 ## Project structure
 
 ```
 ASD DETECTION/
 ├── train.py                  # Full training / evaluation pipeline (run this first)
-├── app.py                    # Streamlit entry point (Home + Predict pages)
+├── evaluate.py               # Repeated evaluation (run after train.py)
+├── app.py                    # Streamlit main app (Home + Predict pages)
 ├── explore_page.py           # Streamlit: metrics and figures
 ├── predict_page.py           # Streamlit: questionnaire and prediction
 ├── requirements.txt          # Training + Streamlit dependencies (Streamlit Cloud)
 ├── packages.txt              # System packages for Streamlit Cloud
 ├── Autism_Dataset_Combined.csv
-├── cleaned_dataset.csv       # Written by train.py
+├── cleaned_dataset.csv       
 ├── reports/
-│   ├── metrics.json          # Written by train.py
-│   └── figures/              # Written by train.py
-├── asd-backend/              # Flask REST API
-│   ├── app.py
-│   ├── asd_core.py           # Shared feature definitions and inference
-│   ├── asd_detection2.pkl    # Trained model (written by train.py)
-│   ├── public/index.html     # React (CDN) web frontend
-│   ├── requirements.txt
-│   └── .python-version       # Python 3.12 for Vercel
-├── render.yaml               # Render hosting for React + Flask
-└── Procfile                  # Runs the Flask API on Heroku-style hosts
+│   ├── metrics.json          
+│   ├── evaluation.json       
+│   └── figures/              
+└── asd-backend/
+    ├── asd_core.py           # Shared feature definitions and inference
+    └── asd_detection2.pkl    # Trained model 
 ```
 
 `train.csv` and `test.csv` are a separate Kaggle adult dataset. The current
@@ -200,154 +261,40 @@ On macOS, XGBoost also needs OpenMP:
 brew install libomp
 ```
 
-### 1. Train the model (about 1 minute)
+### 1. Train the model 
 
 ```bash
 python train.py
 ```
 
-### 2. Run the API and web frontend
+Then run the repeated evaluation (about a minute):
 
 ```bash
-cd asd-backend && python app.py
+python evaluate.py
 ```
 
-Open **http://127.0.0.1:5001**. Flask serves both the React page and the API.
-It uses port 5001 because macOS's AirPlay Receiver already occupies port 5000.
-Set a different port with `PORT=8080 python app.py` if needed.
-
-To point the page at a different backend, add `?api=https://your-backend.example.com`
-to the URL.
-
-### 3. (Alternative) Run the Streamlit app
+### 2. Run the app
 
 ```bash
 streamlit run app.py
 ```
 
-### Optional: store predictions in Supabase
 
-Create a `predictions` table with columns `A1`…`A10` (int), `Age` (int),
-`Sex`, `Jaundice`, `Family_ASD`, `Prediction` (text). Then set:
-
-```bash
-export SUPABASE_URL="https://<project>.supabase.co" SUPABASE_KEY="<anon key>"
-```
-
-Without these variables the apps still work and simply skip saving. With
-them, a result is saved only when the user ticks the consent box.
-
-## API reference
-
-### `POST /predict`
-
-Request body. Each `A1`…`A10` value is the **scored** AQ-10 item (1 = the answer
-that indicates the trait):
-
-```json
-{
-  "A1": 1, "A2": 1, "A3": 0, "A4": 1, "A5": 1,
-  "A6": 1, "A7": 1, "A8": 0, "A9": 1, "A10": 1,
-  "Age": 25, "Sex": "m", "Jaundice": "no", "Family_ASD": "yes",
-  "consent": true
-}
-```
-
-`consent` is optional. The record is stored in Supabase only when it is `true`.
-
-Response:
-
-```json
-{ "result": "ASD Positive", "probability": 0.904, "saved": true }
-```
-
-Invalid or missing fields return HTTP 400 with `{"error": "..."}`.
-
-### `GET /`
-
-Serves the React frontend (`asd-backend/public/index.html`).
-
-### `GET /health`
-
-Returns the API status, whether Supabase logging is on, and the library
-versions the model was trained with.
-
-## Deployment
-
-Whichever host you use, the model pickle must be loaded with the **same
-scikit-learn and XGBoost versions** it was trained with (pinned in
-`asd-backend/requirements.txt` and `requirements.txt`). Retrain after any upgrade.
-
-### Streamlit Community Cloud (recommended, free)
-
-The repository is ready to deploy as-is: `app.py` and `requirements.txt` are at
-the top level, and `packages.txt` installs the OpenMP library XGBoost needs.
-
-1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub.
-2. **Create app** → this repository, branch `main`, main file `app.py`.
-3. Under *Advanced settings*, choose Python **3.12** and paste the secrets:
-   ```toml
-   SUPABASE_URL = "https://<project>.supabase.co"
-   SUPABASE_KEY = "<anon key>"
-   ```
-   Streamlit Cloud exposes these as environment variables, which is how the app
-   reads them. Without them the app still works and simply doesn't save.
-
-Free apps sleep after about 12 hours without visitors. The next visitor wakes
-the app with one click, which takes about 30 seconds.
-
-### React + Flask on Vercel (free, no card needed)
-
-Vercel runs the Flask API as a Python function and serves the React page from
-`asd-backend/public/`.
-
-1. Sign in at [vercel.com](https://vercel.com) with GitHub (Hobby plan).
-2. **Add New → Project**, import this repository.
-3. Set **Root Directory** to `asd-backend`. This matters: the top-level `app.py`
-   is the Streamlit app, which Vercel cannot run.
-4. Under **Environment Variables**, add `SUPABASE_URL` and `SUPABASE_KEY`, then
-   **Deploy**.
-
-Notes:
-- Python functions on Vercel are limited to 500 MB. `asd-backend/requirements.txt`
-  pins the 5 MB CPU-only XGBoost build on Linux; pip would otherwise choose the
-  332 MB GPU build. The whole install is about 300 MB.
-- `.python-version` selects Python 3.12, which the pinned numpy needs.
-- After a quiet spell, the first prediction can take several seconds while
-  the function starts and loads the model; later ones are fast.
-
-### Render or Heroku
-
-`render.yaml` (Render Blueprint) and the `Procfile` (Heroku) run
-`gunicorn --chdir asd-backend app:app`. Render now asks for a card, even on
-the free plan.
-
-## Bug fixes in this revision
-
-| # | Problem | Impact | Fix |
-|---|---|---|---|
-| 1 | The Decision Tree was trained on raw `Age`, but the Flask and Streamlit apps passed it the **standardised** `Age` | Stacked model accuracy in the live apps fell from about 98% to **74.7%**. The Decision Tree alone fell from 95.3% to 71.0% | Scaling now lives inside each model's pipeline, and the whole ensemble is one `StackingClassifier` |
-| 2 | The XGBoost meta-model's hyperparameters were tuned on the 14 raw features, then the model was refit on the 3 stacked probabilities | The tuning did not apply to the meta-model that was actually used | XGBoost is now tuned on the out-of-fold stacked probabilities |
-| 3 | Frontend instructions said "Yes = disagree" for items 2–6 and 9, but the code scored "No" as the trait answer on those items | Users who followed the instructions got the reverse score on 6 of the 10 items | Buttons are now **Agree / Disagree**, with AQ-10 scoring done in code |
-| 4 | `asd-backend/requirements.txt` was a full Anaconda `pip freeze` with local `file:///` paths | `pip install` and cloud builds failed | Replaced with a minimal pinned list |
-| 5 | Supabase URL and key were hard-coded in `app.py`, and any database error crashed `/predict` | Credentials were exposed in git, and a database outage broke predictions | Read from environment variables; logging is optional and its errors are caught |
-| 6 | `/predict` had no input validation | A missing field gave a `KeyError` (HTTP 500) | Validation returns HTTP 400 with a clear message |
-| 7 | The API ran on port 5000 | On macOS, AirPlay Receiver answers on 5000 with HTTP 403, so the frontend could not connect | Default port is now 5001, configurable with `PORT` |
-| 8 | Training logic was copied, with differences, across `asd.py`, `Test.py`, `autism.py` and `explore.py` | Results were hard to reproduce, and the saved model depended on which script ran last | One `train.py` replaces them (the old scripts remain in git history) |
-| 9 | Unpinned React CDN builds (`react@18`, development build) | Behaviour could change without notice, and the development build is slower | Pinned to `react@18.3.1` production builds |
-
-> **Security note:** the old Supabase anon key is still in this repository's
-> git history. If the `predictions` table allows public reads or writes,
-> rotate the key in the Supabase dashboard.
 
 ## Limitations and future work
 
-- **Label circularity:** the dataset labels come largely from AQ-10 score
-  thresholds, so the model mostly learns that rule. External validation
-  against clinical diagnoses is needed before any claim of diagnostic accuracy.
-- **Mixed populations:** toddler, child, adolescent and adult questionnaires
-  use different items and cut-offs, but they are merged under the same
-  `A1`–`A10` columns.
+- **Not a clinical diagnosis:** the system screens for traits using the AQ-10.
+  Only a qualified clinician can diagnose ASD.
+- **Corrected labels:** the toddler labels were restored with the published
+  scoring rule, not copied from the original file.
+- **Label circularity:** the labels come from the AQ-10 score, and the model's
+  inputs are part of that score. External validation against clinical diagnoses
+  is needed before any claim of diagnostic accuracy.
+- **Few older people:** only 17 records are aged 67 to 80, and none are over 80.
+- **Mixed populations:** child, adolescent and adult questionnaires use
+  different items and cut-offs, but they are merged under the same
+  `A1`–`A10` columns. Toddler answers come from
+  the Q-CHAT-10, whose questions are different. 
 - **Self-report bias:** the answers are self-reported or reported by a parent.
 - **Future work:** clinical and multi-modal data, local-language versions for
   the Nigerian context, a mobile app, probability calibration, and SHAP

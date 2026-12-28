@@ -4,8 +4,10 @@ import pickle
 import pandas as pd
 
 AQ_ITEMS = [f"A{i}" for i in range(1, 11)]
-# Column order the model was trained on. "Jauundice" keeps the dataset's spelling.
-FEATURES = AQ_ITEMS + ["Age", "Sex", "Jauundice", "Family_ASD"]
+MIN_AGE, MAX_AGE = 5, 80
+# "Jauundice" keeps the dataset's spelling.
+DEMOGRAPHICS = ["Age", "Sex", "Jauundice", "Family_ASD"]
+FEATURES = AQ_ITEMS + DEMOGRAPHICS
 
 ENCODINGS = {
     "Sex": {"f": 0, "m": 1},
@@ -28,7 +30,7 @@ class InputError(ValueError):
 def load_model(path=DEFAULT_MODEL_PATH):
     with open(path, "rb") as f:
         bundle = pickle.load(f)
-    if "features" not in bundle:
+    if "features" not in bundle or "threshold" not in bundle:
         raise RuntimeError(
             f"{path} was produced by the old training scripts and is not compatible. "
             "Re-run `python train.py` from the project root."
@@ -36,17 +38,21 @@ def load_model(path=DEFAULT_MODEL_PATH):
     return bundle
 
 
-def prepare_input(payload):
+def questions(bundle):
+    return [f for f in bundle["features"] if f in AQ_ITEMS]
+
+
+def prepare_input(payload, features):
     payload = dict(payload)
     if "Jauundice" not in payload and "Jaundice" in payload:
         payload["Jauundice"] = payload["Jaundice"]
 
-    missing = [f.replace("Jauundice", "Jaundice") for f in FEATURES if payload.get(f) in (None, "")]
+    missing = [f.replace("Jauundice", "Jaundice") for f in features if payload.get(f) in (None, "")]
     if missing:
         raise InputError(f"Missing fields: {', '.join(missing)}")
 
     row = {}
-    for item in AQ_ITEMS:
+    for item in [f for f in features if f in AQ_ITEMS]:
         try:
             value = int(payload[item])
         except (TypeError, ValueError):
@@ -59,8 +65,8 @@ def prepare_input(payload):
         age = float(payload["Age"])
     except (TypeError, ValueError):
         raise InputError("Age must be a number")
-    if not 1 <= age <= 100:
-        raise InputError("Age must be between 1 and 100")
+    if not MIN_AGE <= age <= MAX_AGE:
+        raise InputError(f"Age must be between {MIN_AGE} and {MAX_AGE}")
     row["Age"] = age
 
     for col, mapping in ENCODINGS.items():
@@ -69,7 +75,7 @@ def prepare_input(payload):
             raise InputError(f"{col} must be one of {sorted(mapping)}")
         row[col] = mapping[value]
 
-    return pd.DataFrame([row], columns=FEATURES)
+    return pd.DataFrame([row], columns=features)
 
 
 def get_supabase():
@@ -86,7 +92,7 @@ def get_supabase():
 
 
 def save_prediction(client, payload, label):
-    record = {item: int(payload[item]) for item in AQ_ITEMS}
+    record = {item: int(payload[item]) for item in AQ_ITEMS if item in payload}
     record.update({
         "Age": int(float(payload["Age"])),
         "Sex": str(payload["Sex"]).lower(),
@@ -99,7 +105,7 @@ def save_prediction(client, payload, label):
 
 
 def predict(bundle, payload):
-    X =prepare_input(payload)
+    X = prepare_input(payload, bundle["features"])
     proba = float(bundle["model"].predict_proba(X)[0, 1])
-    label = int(proba >= 0.5)
+    label = int(proba >= bundle["threshold"])
     return label, proba
