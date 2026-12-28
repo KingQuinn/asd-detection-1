@@ -44,7 +44,7 @@ cross-validation repeated 3 times), with a cut-off of **0.2** for every model:
 
 | Model | Recall | PR-AUC | Specificity | Precision | F2 | Accuracy |
 |---|---|---|---|---|---|---|
-| SVM | 0.984 | 0.993 | 0.945 | 0.923 | 0.971 | 0.960 |
+| SVM | 0.984 | 0.993 | 0.945 | 0.923 | 0.971 | 0.961 |
 | k-NN | **0.996** | 0.978 | 0.726 | 0.711 | 0.922 | 0.835 |
 | Decision Tree | 0.961 | 0.944 | 0.827 | 0.790 | 0.921 | 0.881 |
 | **XGBoost stacking ensemble** | 0.983 | **0.994** | **0.953** | **0.935** | **0.973** | **0.965** |
